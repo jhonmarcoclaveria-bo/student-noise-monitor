@@ -228,9 +228,12 @@
       }
       document.getElementById("presidentReport").hidden = activeUser.role !== "president";
       document.getElementById("settingsNav").hidden = activeUser.role !== "faculty";
+      const isPagesDemo = location.hostname.endsWith("github.io");
       document.getElementById("reportAccessNote").textContent = activeUser.role === "faculty"
-        ? `Showing reports addressed to you for ${activeUser.subject}.`
-        : "Class-president reports are delivered to the selected faculty member.";
+        ? `Showing reports addressed to you for ${activeUser.subject}.${isPagesDemo ? " GitHub Pages stores reports in this browser only." : ""}`
+        : isPagesDemo
+          ? "GitHub Pages stores reports in this browser only. Use the classroom monitor on local Wi-Fi to share reports with faculty."
+          : "Reports are sent to the faculty member you select.";
       loadReports();
       renderReports();
       loadData();
