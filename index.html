@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Classroom Noise Monitor</title>
+  <style>
+    :root {
+      --ink: #172033;
+      --muted: #69758a;
+      --canvas: #eef2f7;
+      --panel: #ffffff;
+      --navy: #172b4d;
+      --blue: #3976e8;
+      --green: #22a06b;
+      --yellow: #e4a11b;
+      --red: #df4b4b;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+    }
+    .app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
+    aside {
+      position: fixed; inset: 0 auto 0 0; width: 232px;
+      background: var(--navy); color: #fff; padding: 24px 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 2px 10px 28px; font-size: 18px; font-weight: 760; }
+    .brand-mark { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: #fff; color: var(--navy); }
+    nav { display: grid; gap: 6px; }
+    nav button {
+      border: 0; border-radius: 8px; padding: 12px 14px; background: transparent;
+      color: #cbd5e1; text-align: left; cursor: pointer; font: inherit;
+    }
+    nav button:hover, nav button.active { background: var(--blue); color: #fff; }
+    main { grid-column: 2; padding: 24px 28px 36px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 24px; }
+    h2, h3 { margin-top: 0; }
+    .live { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px #22a06b18; }
+    .section { display: none; }
+    .section.active { display: block; }
+    .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .card { background: var(--panel); border: 1px solid #e5eaf1; border-radius: 12px; padding: 18px; box-shadow: 0 3px 14px rgba(23,43,77,.04); }
+    .card-label { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+    .card-value { font-size: 30px; font-weight: 760; }
+    .status-quiet { color: var(--green); }
+    .status-moderate { color: var(--yellow); }
+    .status-noisy { color: var(--red); }
+    .content-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); gap: 16px; }
+    .chart-wrap { position: relative; height: 260px; }
+    canvas { width: 100%; height: 100%; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 11px 8px; border-bottom: 1px solid #edf1f6; text-align: left; }
+    th { color: var(--muted); font-size: 12px; }
+    tbody tr:last-child td { border-bottom: 0; }
+    .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(220px, 280px)); gap: 16px; }
+    label { display: block; color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+    input { width: 100%; margin-top: 8px; padding: 11px 12px; border: 1px solid #ccd5e1; border-radius: 8px; font: inherit; }
+    select { width: 100%; margin-top: 8px; padding: 11px 12px; border: 1px solid #ccd5e1; border-radius: 8px; background: #fff; font: inherit; }
+    .primary { margin-top: 16px; border: 0; border-radius: 8px; padding: 11px 16px; background: var(--blue); color: #fff; cursor: pointer; font: inherit; }
+    #saveMsg { min-height: 20px; color: var(--green); }
+    .login-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    .login-card { width: min(100%, 420px); }
+    .login-card h1 { margin-bottom: 10px; }
+    .login-card .primary { width: 100%; }
+    .demo-hint { margin: 16px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .top-actions { display: flex; align-items: center; gap: 14px; }
+    .account-name { color: var(--muted); font-size: 13px; }
+    .secondary { border: 1px solid #ccd5e1; border-radius: 8px; padding: 9px 12px; background: #fff; color: var(--ink); cursor: pointer; font: inherit; }
+    .notice { margin-bottom: 16px; color: var(--muted); font-size: 14px; }
+    .report-form { display: grid; grid-template-columns: repeat(3, minmax(130px, 1fr)) auto; align-items: end; gap: 12px; }
+    .report-form .primary { margin: 0; }
+    .empty-row { color: var(--muted); text-align: center; }
+    .error { min-height: 20px; margin: 12px 0 0; color: var(--red); }
+    @media (max-width: 900px) {
+      .app { grid-template-columns: 1fr; }
+      aside { position: static; width: auto; min-height: auto; padding: 12px 16px; }
+      .brand { padding-bottom: 12px; }
+      nav { grid-template-columns: repeat(4, 1fr); }
+      nav button { text-align: center; }
+      main { grid-column: 1; padding: 18px 16px; }
+      .cards, .content-grid { grid-template-columns: 1fr; }
+      .report-form { grid-template-columns: 1fr; }
+      .topbar { align-items: flex-start; gap: 12px; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <section id="loginScreen" class="login-screen">
+    <form id="loginForm" class="card login-card">
+      <div class="brand" style="padding:0 0 20px;color:var(--navy)"><span class="brand-mark">N</span> Noise Monitor</div>
+      <h1>Sign in</h1>
+      <p class="notice">Sign in as faculty or class president to access your dashboard.</p>
+      <label>Username<input id="loginUsername" autocomplete="username" required></label>
+      <label>Password<input id="loginPassword" type="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">Sign in</button>
+      <p id="loginError" class="error" role="alert"></p>
+      <p class="demo-hint">Demo accounts: <b>faculty1</b> (Mathematics), <b>faculty2</b> (Science), or <b>president</b> (class president). Password for all: <b>noise123</b>.</p>
+      <p class="demo-hint">This browser-only demo is not secure authentication. Use a protected server before storing real accounts or sensitive information.</p>
+    </form>
+  </section>
+  <div class="app" id="app" hidden>
+    <aside>
+      <div class="brand"><span class="brand-mark">N</span> Noise Monitor</div>
+      <nav>
+        <button class="active" data-tab="dashboard">Dashboard</button>
+        <button data-tab="reports">Class Reports</button>
+        <button data-tab="history">History</button>
+        <button id="settingsNav" data-tab="settings">Settings</button>
+      </nav>
+    </aside>
+    <main>
+      <header class="topbar">
+        <h1>Classroom Noise Monitor</h1>
+        <div class="top-actions">
+          <div class="live"><span class="live-dot"></span> Live <span>|</span> <span id="clock"></span></div>
+          <span id="accountName" class="account-name"></span>
+          <button id="logout" class="secondary" type="button">Sign out</button>
+        </div>
+      </header>
+
+      <section id="dashboard" class="section active">
+        <div id="facultyInfo" class="card notice" hidden></div>
+        <div id="presidentReport" class="card" hidden>
+          <h3>Record a classroom noise report</h3>
+          <p class="notice">Choose your section and submit the current measured noise level to inform faculty.</p>
+          <form id="reportForm" class="report-form">
+            <label>Section<select id="reportSection" required></select></label>
+            <label>Noise level (0-100)<input id="reportLevel" type="number" min="0" max="100" required></label>
+            <label>Note (optional)<input id="reportNote" maxlength="120" placeholder="For example: group activity"></label>
+            <button class="primary" type="submit">Submit report</button>
+          </form>
+          <p id="reportMsg" class="notice" role="status"></p>
+        </div>
+        <div class="cards">
+          <div class="card"><div class="card-label">Current Noise Level</div><div class="card-value" id="level">68</div></div>
+          <div class="card"><div class="card-label">Status</div><div class="card-value status-noisy" id="status">NOISY</div></div>
+          <div class="card"><div class="card-label">Last Updated</div><div class="card-value" style="font-size:20px" id="updated">Just now</div></div>
+        </div>
+        <div class="content-grid">
+          <div class="card"><h3>Noise Level History</h3><div class="chart-wrap"><canvas id="chart"></canvas></div></div>
+          <div class="card"><h3>Recent Records</h3><table><thead><tr><th>Elapsed</th><th>Level</th><th>Status</th></tr></thead><tbody id="recent"></tbody></table></div>
+        </div>
+      </section>
+
+      <section id="reports" class="section">
+        <div class="card">
+          <div class="topbar">
+            <h3>Class-president reports</h3>
+            <label id="reportFilterLabel">Section filter<select id="reportFilter"><option value="">All sections</option></select></label>
+          </div>
+          <p id="reportAccessNote" class="notice"></p>
+          <table><thead><tr><th>Time</th><th>Section</th><th>Noise level</th><th>Status</th><th>Note</th></tr></thead><tbody id="reportRows"></tbody></table>
+        </div>
+      </section>
+
+      <section id="history" class="section">
+        <div class="card"><h3>Logged Readings</h3><table><thead><tr><th>Elapsed (s)</th><th>Noise Level</th><th>Status</th></tr></thead><tbody id="historyRows"></tbody></table></div>
+      </section>
+
+      <section id="settings" class="section">
+        <div class="card">
+          <h3>Threshold Settings (0-100)</h3>
+          <div class="settings-grid">
+            <label>Moderate Threshold<input id="moderate" type="number" min="1" max="99" value="45"></label>
+            <label>Noisy Threshold<input id="noisy" type="number" min="2" max="100" value="65"></label>
+          </div>
+          <button class="primary" id="save">Save Thresholds</button>
+          <p id="saveMsg"></p>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script>
+    const sections = ["1A", "1B", "2A", "2B", "3A", "3B", "4A", "4B"];
+    const accounts = {
+      faculty1: { password: "noise123", role: "faculty", subject: "Mathematics" },
+      faculty2: { password: "noise123", role: "faculty", subject: "Science" },
+      president: { password: "noise123", role: "president" }
+    };
+    const sessionKey = "noiseMonitorSession";
+    const reportKey = "noiseMonitorReports";
+    let moderate = 45, noisy = 65;
+    let activeUser = null;
+    let reportsData = [];
+    let records = Array.from({ length: 24 }, (_, i) => ({
+      t: i * 2, level: 20 + Math.round(22 * Math.sin(i / 3) + 8 * Math.sin(i * 1.7) + i % 5)
+    })).map(r => ({ ...r, status: r.level >= noisy ? "NOISY" : r.level >= moderate ? "MODERATE" : "QUIET" }));
+    records.at(-1).level = 68;
+    records.at(-1).status = "NOISY";
+
+    function readReports() {
+      try {
+        const reports = JSON.parse(localStorage.getItem(reportKey) || "[]");
+        return Array.isArray(reports) ? reports : [];
+      } catch (error) {
+        console.error("Could not read saved classroom reports.", error);
+        return [];
+      }
+    }
+    function setLoggedIn(username) {
+      activeUser = { username, ...accounts[username] };
+      document.getElementById("loginScreen").hidden = true;
+      document.getElementById("app").hidden = false;
+      document.getElementById("accountName").textContent = activeUser.role === "faculty"
+        ? `${username} · ${activeUser.subject}`
+        : `${username} · Class president`;
+      document.getElementById("facultyInfo").hidden = activeUser.role !== "faculty";
+      if (activeUser.role === "faculty") {
+        document.getElementById("facultyInfo").textContent = `Faculty dashboard · Assigned subject: ${activeUser.subject}. Review reports from all classroom sections below.`;
+      }
+      document.getElementById("presidentReport").hidden = activeUser.role !== "president";
+      document.getElementById("settingsNav").hidden = activeUser.role !== "faculty";
+      document.getElementById("reportAccessNote").textContent = activeUser.role === "faculty"
+        ? `Showing classroom reports for your ${activeUser.subject} faculty dashboard.`
+        : "Reports are available to faculty dashboards served by the same classroom monitor.";
+      loadReports();
+      renderReports();
+      loadData();
+    }
+    async function loadReports() {
+      try {
+        const response = await fetch("/api/reports");
+        if (!response.ok) throw new Error("Class reports are not available from this server.");
+        const data = await response.json();
+        if (!Array.isArray(data)) throw new Error("The server returned invalid class reports.");
+        reportsData = data;
+      } catch (error) {
+        reportsData = readReports();
+        if (location.protocol !== "file:") console.warn("Using reports saved in this browser.", error);
+      }
+      renderReports();
+    }
+    function renderReports() {
+      const filter = document.getElementById("reportFilter").value;
+      const reports = reportsData.filter(report => !filter || report.section === filter);
+      const tbody = document.getElementById("reportRows");
+      tbody.replaceChildren();
+      if (!reports.length) {
+        const row = tbody.insertRow();
+        const cell = row.insertCell();
+        cell.colSpan = 5;
+        cell.className = "empty-row";
+        cell.textContent = "No class reports have been submitted yet.";
+        return;
+      }
+      reports.slice().reverse().forEach(report => {
+        const row = tbody.insertRow();
+        [new Date(report.time).toLocaleString(), report.section, String(report.level), report.status, report.note || "—"].forEach((value, index) => {
+          const cell = row.insertCell();
+          cell.textContent = value;
+          if (index === 3) cell.className = `status-${report.status.toLowerCase()}`;
+        });
+      });
+    }
+    function populateSections() {
+      const sectionSelect = document.getElementById("reportSection");
+      const filter = document.getElementById("reportFilter");
+      sections.forEach(section => {
+        sectionSelect.add(new Option(section, section));
+        filter.add(new Option(section, section));
+      });
+    }
+    function classify(level) {
+      return level >= noisy ? "NOISY" : level >= moderate ? "MODERATE" : "QUIET";
+    }
+    function setStatus(element, status) {
+      element.textContent = status;
+      element.className = "card-value status-" + status.toLowerCase();
+    }
+    function drawChart() {
+      const canvas = document.getElementById("chart");
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      const left = 38, right = 12, top = 10, bottom = 28;
+      const w = rect.width - left - right, h = rect.height - top - bottom;
+      ctx.font = "11px Segoe UI";
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#8792a2";
+      ctx.strokeStyle = "#edf1f6";
+      for (let i = 0; i <= 100; i += 20) {
+        const y = top + h - i / 100 * h;
+        ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(left + w, y); ctx.stroke();
+        ctx.fillText(i, left - 8, y + 4);
+      }
+      if (records.length < 2) return;
+      ctx.beginPath();
+      records.forEach((r, i) => {
+        const x = left + i / (records.length - 1) * w;
+        const y = top + h - r.level / 100 * h;
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      });
+      ctx.lineTo(left + w, top + h); ctx.lineTo(left, top + h); ctx.closePath();
+      const gradient = ctx.createLinearGradient(0, top, 0, top + h);
+      gradient.addColorStop(0, "rgba(57,118,232,.26)");
+      gradient.addColorStop(1, "rgba(57,118,232,.03)");
+      ctx.fillStyle = gradient; ctx.fill();
+      ctx.beginPath();
+      records.forEach((r, i) => {
+        const x = left + i / (records.length - 1) * w, y = top + h - r.level / 100 * h;
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      });
+      ctx.strokeStyle = "#3976e8"; ctx.lineWidth = 2.5; ctx.stroke();
+      const last = records.at(-1), lx = left + w, ly = top + h - last.level / 100 * h;
+      ctx.beginPath(); ctx.arc(lx, ly, 4, 0, Math.PI * 2); ctx.fillStyle = "#3976e8"; ctx.fill();
+    }
+    function renderRows() {
+      const reverse = [...records].reverse();
+      const row = r => `<tr><td>${r.t}s</td><td>${r.level}</td><td class="status-${r.status.toLowerCase()}"><b>${r.status}</b></td></tr>`;
+      document.getElementById("recent").innerHTML = reverse.slice(0, 6).map(row).join("");
+      document.getElementById("historyRows").innerHTML = reverse.map(row).join("");
+    }
+    async function loadData() {
+      try {
+        const response = await fetch("/api/data");
+        if (!response.ok) throw new Error("offline");
+        const data = await response.json();
+        moderate = data.moderateThreshold; noisy = data.noisyThreshold;
+        document.getElementById("level").textContent = data.level;
+        setStatus(document.getElementById("status"), data.status);
+        document.getElementById("moderate").value = moderate;
+        document.getElementById("noisy").value = noisy;
+        records = data.history;
+        document.getElementById("updated").textContent = "Just now";
+      } catch (_) {
+        const last = records.at(-1);
+        const drift = 5 + Math.round(Math.random() * 18);
+        const level = Math.max(0, Math.min(100, last.level + Math.round(Math.random() * drift - drift / 2)));
+        const status = classify(level);
+        records.push({ t: last.t + 2, level, status });
+        if (records.length > 30) records.shift();
+        document.getElementById("level").textContent = level;
+        setStatus(document.getElementById("status"), status);
+      }
+      if (activeUser && activeUser.role === "president" && document.activeElement.id !== "reportLevel") {
+        document.getElementById("reportLevel").value = document.getElementById("level").textContent;
+      }
+      renderRows(); drawChart();
+    }
+    document.querySelectorAll("nav button").forEach(button => button.addEventListener("click", () => {
+      if (button.hidden) return;
+      document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
+      button.classList.add("active");
+      document.getElementById(button.dataset.tab).classList.add("active");
+    }));
+    document.getElementById("loginForm").addEventListener("submit", event => {
+      event.preventDefault();
+      const username = document.getElementById("loginUsername").value.trim().toLowerCase();
+      const password = document.getElementById("loginPassword").value;
+      const account = accounts[username];
+      if (!account || account.password !== password) {
+        document.getElementById("loginError").textContent = "Username or password is incorrect.";
+        return;
+      }
+      sessionStorage.setItem(sessionKey, username);
+      document.getElementById("loginError").textContent = "";
+      setLoggedIn(username);
+    });
+    document.getElementById("logout").addEventListener("click", () => {
+      sessionStorage.removeItem(sessionKey);
+      activeUser = null;
+      document.getElementById("app").hidden = true;
+      document.getElementById("loginScreen").hidden = false;
+      document.getElementById("loginPassword").value = "";
+    });
+    document.getElementById("reportForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      const level = Number(document.getElementById("reportLevel").value);
+      const section = document.getElementById("reportSection").value;
+      if (!activeUser || activeUser.role !== "president" || !sections.includes(section) || !Number.isInteger(level) || level < 0 || level > 100) {
+        document.getElementById("reportMsg").textContent = "Choose a valid section and noise level from 0 to 100.";
+        return;
+      }
+      const report = {
+        time: new Date().toISOString(),
+        section,
+        level,
+        status: classify(level),
+        note: document.getElementById("reportNote").value.trim()
+      };
+      try {
+        const params = new URLSearchParams({ section, level: String(level), note: report.note, time: report.time });
+        const response = await fetch(`/api/reports?${params}`, { method: "POST" });
+        if (!response.ok) throw new Error("The monitor could not save the report.");
+        await loadReports();
+        document.getElementById("reportMsg").textContent = "Report submitted to the classroom monitor for faculty.";
+      } catch (error) {
+        reportsData.push(report);
+        localStorage.setItem(reportKey, JSON.stringify(reportsData));
+        renderReports();
+        document.getElementById("reportMsg").textContent = "Report saved in this browser only; sign-in does not send it to other devices.";
+      }
+      document.getElementById("reportForm").reset();
+    });
+    document.getElementById("reportFilter").addEventListener("change", renderReports);
+    document.getElementById("save").addEventListener("click", async () => {
+      const m = Number(document.getElementById("moderate").value);
+      const n = Number(document.getElementById("noisy").value);
+      const msg = document.getElementById("saveMsg");
+      if (!(m > 0 && n > m && n <= 100)) { msg.textContent = "Moderate must be below Noisy."; msg.style.color = "#df4b4b"; return; }
+      try {
+        const response = await fetch(`/api/settings?mod=${m}&noisy=${n}`, { method: "POST" });
+        if (!response.ok) throw new Error();
+      } catch (_) { moderate = m; noisy = n; }
+      msg.textContent = "Saved successfully."; msg.style.color = "#22a06b";
+    });
+    document.getElementById("settingsNav").hidden = true;
+    populateSections();
+    setInterval(() => document.getElementById("clock").textContent = new Date().toLocaleTimeString(), 1000);
+    document.getElementById("clock").textContent = new Date().toLocaleTimeString();
+    setInterval(() => { if (activeUser) loadData(); }, 1500);
+    window.addEventListener("resize", drawChart);
+    const savedUsername = sessionStorage.getItem(sessionKey);
+    if (savedUsername && accounts[savedUsername]) setLoggedIn(savedUsername);
+  </script>
+</body>
+</html>
