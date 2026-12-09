@@ -84,7 +84,7 @@
     .account-name { color: var(--muted); font-size: 13px; }
     .secondary { border: 1px solid #ccd5e1; border-radius: 8px; padding: 9px 12px; background: #fff; color: var(--ink); cursor: pointer; font: inherit; }
     .notice { margin-bottom: 16px; color: var(--muted); font-size: 14px; }
-    .report-form { display: grid; grid-template-columns: repeat(3, minmax(130px, 1fr)) auto; align-items: end; gap: 12px; }
+    .report-form { display: grid; grid-template-columns: repeat(4, minmax(130px, 1fr)) auto; align-items: end; gap: 12px; }
     .report-form .primary { margin: 0; }
     .empty-row { color: var(--muted); text-align: center; }
     .error { min-height: 20px; margin: 12px 0 0; color: var(--red); }
@@ -142,6 +142,7 @@
           <p class="notice">Choose your section and submit the current measured noise level to inform faculty.</p>
           <form id="reportForm" class="report-form">
             <label>Section<select id="reportSection" required></select></label>
+            <label>Send report to<select id="reportTeacher" required></select></label>
             <label>Noise level (0-100)<input id="reportLevel" type="number" min="0" max="100" required></label>
             <label>Note (optional)<input id="reportNote" maxlength="120" placeholder="For example: group activity"></label>
             <button class="primary" type="submit">Submit report</button>
@@ -166,7 +167,7 @@
             <label id="reportFilterLabel">Section filter<select id="reportFilter"><option value="">All sections</option></select></label>
           </div>
           <p id="reportAccessNote" class="notice"></p>
-          <table><thead><tr><th>Time</th><th>Section</th><th>Noise level</th><th>Status</th><th>Note</th></tr></thead><tbody id="reportRows"></tbody></table>
+          <table><thead><tr><th>Time</th><th>Section</th><th>Teacher</th><th>Noise level</th><th>Status</th><th>Note</th></tr></thead><tbody id="reportRows"></tbody></table>
         </div>
       </section>
 
@@ -223,13 +224,13 @@
         : `${username} · Class president`;
       document.getElementById("facultyInfo").hidden = activeUser.role !== "faculty";
       if (activeUser.role === "faculty") {
-        document.getElementById("facultyInfo").textContent = `Faculty dashboard · Assigned subject: ${activeUser.subject}. Review reports from all classroom sections below.`;
+        document.getElementById("facultyInfo").textContent = `Faculty dashboard · Assigned subject: ${activeUser.subject}. Review reports sent to you below.`;
       }
       document.getElementById("presidentReport").hidden = activeUser.role !== "president";
       document.getElementById("settingsNav").hidden = activeUser.role !== "faculty";
       document.getElementById("reportAccessNote").textContent = activeUser.role === "faculty"
-        ? `Showing classroom reports for your ${activeUser.subject} faculty dashboard.`
-        : "Reports are available to faculty dashboards served by the same classroom monitor.";
+        ? `Showing reports addressed to you for ${activeUser.subject}.`
+        : "Class-president reports are delivered to the selected faculty member.";
       loadReports();
       renderReports();
       loadData();
@@ -249,33 +250,45 @@
     }
     function renderReports() {
       const filter = document.getElementById("reportFilter").value;
-      const reports = reportsData.filter(report => !filter || report.section === filter);
+      const reports = reportsData.filter(report =>
+        (activeUser.role !== "faculty" || report.teacher === activeUser.username) &&
+        (!filter || report.section === filter)
+      );
       const tbody = document.getElementById("reportRows");
       tbody.replaceChildren();
       if (!reports.length) {
         const row = tbody.insertRow();
         const cell = row.insertCell();
-        cell.colSpan = 5;
+        cell.colSpan = 6;
         cell.className = "empty-row";
-        cell.textContent = "No class reports have been submitted yet.";
+        cell.textContent = activeUser.role === "faculty"
+          ? "No class reports have been sent to you yet."
+          : "No class reports have been submitted yet.";
         return;
       }
       reports.slice().reverse().forEach(report => {
         const row = tbody.insertRow();
-        [new Date(report.time).toLocaleString(), report.section, String(report.level), report.status, report.note || "—"].forEach((value, index) => {
+        const teacher = accounts[report.teacher];
+        const recipient = teacher ? `${report.teacher} · ${teacher.subject}` : "Unknown teacher";
+        [new Date(report.time).toLocaleString(), report.section, recipient, String(report.level), report.status, report.note || "—"].forEach((value, index) => {
           const cell = row.insertCell();
           cell.textContent = value;
-          if (index === 3) cell.className = `status-${report.status.toLowerCase()}`;
+          if (index === 4) cell.className = `status-${report.status.toLowerCase()}`;
         });
       });
     }
     function populateSections() {
       const sectionSelect = document.getElementById("reportSection");
+      const teacherSelect = document.getElementById("reportTeacher");
       const filter = document.getElementById("reportFilter");
       sections.forEach(section => {
         sectionSelect.add(new Option(section, section));
         filter.add(new Option(section, section));
       });
+      teacherSelect.add(new Option("Select a teacher", ""));
+      Object.entries(accounts)
+        .filter(([, account]) => account.role === "faculty")
+        .forEach(([username, account]) => teacherSelect.add(new Option(`${username} · ${account.subject}`, username)));
     }
     function classify(level) {
       return level >= noisy ? "NOISY" : level >= moderate ? "MODERATE" : "QUIET";
@@ -389,19 +402,23 @@
       event.preventDefault();
       const level = Number(document.getElementById("reportLevel").value);
       const section = document.getElementById("reportSection").value;
-      if (!activeUser || activeUser.role !== "president" || !sections.includes(section) || !Number.isInteger(level) || level < 0 || level > 100) {
-        document.getElementById("reportMsg").textContent = "Choose a valid section and noise level from 0 to 100.";
+      const teacher = document.getElementById("reportTeacher").value;
+      if (!activeUser || activeUser.role !== "president" || !sections.includes(section) ||
+          !accounts[teacher] || accounts[teacher].role !== "faculty" ||
+          !Number.isInteger(level) || level < 0 || level > 100) {
+        document.getElementById("reportMsg").textContent = "Choose a section, a teacher, and a noise level from 0 to 100.";
         return;
       }
       const report = {
         time: new Date().toISOString(),
         section,
+        teacher,
         level,
         status: classify(level),
         note: document.getElementById("reportNote").value.trim()
       };
       try {
-        const params = new URLSearchParams({ section, level: String(level), note: report.note, time: report.time });
+        const params = new URLSearchParams({ section, teacher, level: String(level), note: report.note, time: report.time });
         const response = await fetch(`/api/reports?${params}`, { method: "POST" });
         if (!response.ok) throw new Error("The monitor could not save the report.");
         await loadReports();
